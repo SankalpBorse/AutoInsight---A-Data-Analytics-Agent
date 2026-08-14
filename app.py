@@ -31,38 +31,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-
-def load_env_file() -> None:
-    env_path = Path(".env")
-    if not env_path.exists():
-        return
-
-    for line in env_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-
-        key, value = line.split("=", 1)
-
-        os.environ.setdefault(
-            key.strip(),
-            value.strip().strip('"').strip("'")
-        )
-
-
-# Load .env BEFORE importing modules that may read environment variables.
-load_env_file()
-
-
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import (
-    FileResponse,
-    HTMLResponse,
-    JSONResponse,
-    RedirectResponse,
-    StreamingResponse,
-)
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -76,7 +46,6 @@ from utils.logger import RunLogger
 # by design -- keep it simple. Swap for a small JSON file or DB if you need
 # persistence across HF Space restarts.)
 # --------------------------------------------------------------------------
-
 
 
 @dataclass
