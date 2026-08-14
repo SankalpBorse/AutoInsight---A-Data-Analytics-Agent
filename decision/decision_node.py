@@ -6,7 +6,7 @@ from typing import Any
 import pandas as pd
 from pydantic import ValidationError
 
-from config.settings import DEFAULT_TOP_N
+from config.settings import DATA_HEAD_ROWS_FOR_LLM, DEFAULT_TOP_N
 from decision.decision_schema import (
     AnalysisDecision,
     AnalyticsAction,
@@ -177,7 +177,7 @@ def make_visualization_decision(state: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _data_head_for_llm(df: pd.DataFrame, rows: int = 10) -> list[dict[str, Any]]:
+def _data_head_for_llm(df: pd.DataFrame, rows: int = DATA_HEAD_ROWS_FOR_LLM) -> list[dict[str, Any]]:
     preview = df.head(rows).copy()
     for column in preview.columns:
         if pd.api.types.is_datetime64_any_dtype(preview[column]):

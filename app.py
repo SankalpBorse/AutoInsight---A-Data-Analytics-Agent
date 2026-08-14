@@ -31,10 +31,40 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+
+def load_env_file() -> None:
+    env_path = Path(".env")
+    if not env_path.exists():
+        return
+
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+
+        key, value = line.split("=", 1)
+
+        os.environ.setdefault(
+            key.strip(),
+            value.strip().strip('"').strip("'")
+        )
+
+
+# Load .env BEFORE importing modules that may read environment variables.
+load_env_file()
+
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
 
 from config.model_config import default_model_for_provider
 from config.settings import BASE_DIR, MAX_DATASET_BYTES, MAX_DATASET_MB, SUPPORTED_EXTENSIONS
@@ -46,6 +76,7 @@ from utils.logger import RunLogger
 # by design -- keep it simple. Swap for a small JSON file or DB if you need
 # persistence across HF Space restarts.)
 # --------------------------------------------------------------------------
+
 
 
 @dataclass
@@ -197,20 +228,14 @@ def check_rate_limit(session: Session) -> None:
 
 
 # --------------------------------------------------------------------------
-# Admin auth (simple HTTP Basic)
+# Admin auth (session-based HTML login)
 # --------------------------------------------------------------------------
 
-basic_auth = HTTPBasic()
-
-
-def require_admin(credentials: HTTPBasicCredentials = Depends(basic_auth)) -> str:
-    admin_user = os.getenv("ADMIN_USERNAME", "admin")
-    admin_pass = os.getenv("ADMIN_PASSWORD", "changeme")
-    correct_user = secrets.compare_digest(credentials.username, admin_user)
-    correct_pass = secrets.compare_digest(credentials.password, admin_pass)
-    if not (correct_user and correct_pass):
-        raise HTTPException(status_code=401, detail="Invalid admin credentials", headers={"WWW-Authenticate": "Basic"})
-    return credentials.username
+# SESSION_SECRET should be set in production (for example in Render
+# Environment Variables). A random fallback keeps local development working,
+# but sessions will be invalidated when the process restarts.
+SESSION_SECRET = os.getenv("SESSION_SECRET") or secrets.token_urlsafe(32)
+SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "false").lower() == "true"
 
 
 # --------------------------------------------------------------------------
@@ -218,6 +243,21 @@ def require_admin(credentials: HTTPBasicCredentials = Depends(basic_auth)) -> st
 # --------------------------------------------------------------------------
 
 app = FastAPI(title="AutoInsight")
+
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=SESSION_SECRET,
+    session_cookie="autoinsight_admin",
+    https_only=SESSION_COOKIE_SECURE,
+    same_site="lax",
+)
+
+
+def require_admin(request: Request) -> str:
+    username = request.session.get("admin_user")
+    if not username:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return str(username)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 if STATIC_DIR.exists():
@@ -442,8 +482,130 @@ def get_chart(session_id: str, filename: str) -> FileResponse:
 # --------------------------------------------------------------------------
 
 
+@app.get("/admin/login", response_class=HTMLResponse)
+def admin_login_page() -> HTMLResponse:
+    return HTMLResponse(
+        """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoInsight Admin Login</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            font-family: Arial, sans-serif;
+            background: #f5f5f5;
+        }
+        .login-box {
+            width: min(360px, calc(100% - 32px));
+            padding: 28px;
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 10px;
+            box-shadow: 0 8px 30px rgba(0,0,0,.08);
+        }
+        h1 { margin: 0 0 22px; font-size: 22px; text-align: center; }
+        label { display: block; margin: 12px 0 6px; font-size: 14px; }
+        input {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #bbb;
+            border-radius: 6px;
+            font-size: 15px;
+        }
+        button {
+            width: 100%;
+            margin-top: 20px;
+            padding: 11px;
+            border: 0;
+            border-radius: 6px;
+            background: #222;
+            color: white;
+            font-size: 15px;
+            cursor: pointer;
+        }
+        button:hover { background: #444; }
+        .error {
+            margin-bottom: 14px;
+            padding: 10px;
+            border-radius: 6px;
+            background: #fee;
+            color: #a00;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <main class="login-box">
+        <h1>AutoInsight Admin</h1>
+        <form method="post" action="/admin/login">
+            <label for="username">Username</label>
+            <input id="username" name="username" type="text" autocomplete="username" required>
+
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+            <button type="submit">Log in</button>
+        </form>
+    </main>
+</body>
+</html>
+"""
+    )
+
+
+@app.post("/admin/login")
+def admin_login(
+    request: Request,
+    username: str = Form(...),
+    password: str = Form(...),
+):
+    admin_user = os.getenv("ADMIN_USERNAME", "admin")
+    admin_pass = os.getenv("ADMIN_PASSWORD", "changeme")
+
+    correct_user = secrets.compare_digest(username, admin_user)
+    correct_pass = secrets.compare_digest(password, admin_pass)
+
+    if not (correct_user and correct_pass):
+        return HTMLResponse(
+            """
+<!DOCTYPE html>
+<html>
+<head><title>Login failed</title></head>
+<body style="font-family:Arial,sans-serif;padding:40px;">
+    <h2>Invalid username or password</h2>
+    <p><a href="/admin/login">Try again</a></p>
+</body>
+</html>
+""",
+            status_code=401,
+        )
+
+    request.session.clear()
+    request.session["admin_user"] = username
+
+    return RedirectResponse(url="/admin", status_code=303)
+
+
+@app.post("/admin/logout")
+def admin_logout(request: Request) -> RedirectResponse:
+    request.session.clear()
+    return RedirectResponse(url="/admin/login", status_code=303)
+
+
 @app.get("/admin", response_class=HTMLResponse)
-def admin_page(_: str = Depends(require_admin)) -> HTMLResponse:
+def admin_page(request: Request) -> HTMLResponse:
+    # The browser-facing admin page redirects to the login form instead of
+    # returning JSON {"detail": "Not authenticated"}.
+    if not request.session.get("admin_user"):
+        return RedirectResponse(url="/admin/login", status_code=303)
+
     admin_path = STATIC_DIR / "admin.html"
     if not admin_path.exists():
         return HTMLResponse("<h1>Admin</h1><p>Admin frontend not found.</p>", status_code=500)

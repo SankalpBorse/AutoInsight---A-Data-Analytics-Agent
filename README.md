@@ -1,5 +1,13 @@
 # AutoInsight
 
+## Live Demo
+
+**[Try AutoInsight Live](https://autoinsight-a-data-analytics-agent.onrender.com)**
+
+Link : **https://autoinsight-a-data-analytics-agent.onrender.com**
+
+Note: I am using render here for deploymemt it will take 2 min to load the project as it gets deactivate due to inactiveness after 15 min.
+
 **AutoInsight** it is an autonomous data analysis pipeline that accepts a raw dataset and a analytics question or prompt, then the system runs a full analysis data profiling, cleaning, analytics, visualization, and insight generation without any manual configuration. It uses an LLM as a decision-maker at each stage to choose the right tools, columns, and analysis path from the available based on the provided dataset and analytics question or prompt it receives.
 
 ## What exactly this project does:

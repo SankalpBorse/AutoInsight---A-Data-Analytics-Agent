@@ -120,7 +120,9 @@ def _data_head_for_prompt(state: dict) -> list[dict]:
         df = state.get("cleaned_dataframe")
     if df is None:
         return []
-    preview = df.head(10).copy()
+    from config.settings import DATA_HEAD_ROWS_FOR_LLM
+
+    preview = df.head(DATA_HEAD_ROWS_FOR_LLM).copy()
     for column in preview.columns:
         if str(preview[column].dtype).startswith("datetime"):
             preview[column] = preview[column].astype(str)

@@ -84,7 +84,7 @@ def profile_dataframe(
                 }
             )
         elif col_type in {"categorical", "boolean"}:
-            values = series.astype(str).value_counts(dropna=True).head(8)
+            values = series.astype(str).value_counts(dropna=True).head(5)
             column_report["top_values"] = {str(k): int(v) for k, v in values.items()}
             column_report["dominant_value_pct"] = round(float(values.iloc[0] / len(series) * 100), 2) if not values.empty else 0
         elif col_type == "datetime":

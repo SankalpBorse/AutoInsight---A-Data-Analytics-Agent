@@ -19,3 +19,5 @@ python-multipart>=0.0.9
 # LangChain
 langchain>=1.0.0
 langgraph>=1.0.1
+python-multipart
+itsdangerous
