@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AutoInsight — Admin</title>
+<style>
+  body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; background: #f7f7f8; margin: 0; color: #1f2933; }
+  header { background: white; border-bottom: 1px solid #e5e7eb; padding: 16px 24px; font-weight: 600; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 24px; }
+  .card { background: white; border: 1px solid #e5e7eb; border-radius: 12px; padding: 20px; }
+  .card h2 { margin: 0 0 14px; font-size: 15px; }
+  .row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .row label { width: 220px; font-size: 13.5px; color: #52606d; }
+  .row input, .row select { flex: 1; padding: 7px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13.5px; }
+  button { border-radius: 8px; border: 1px solid #2563eb; background: #2563eb; color: white; padding: 8px 16px; font-size: 13.5px; cursor: pointer; }
+  button:hover { background: #1d4ed8; }
+  .status { font-size: 13px; color: #16a34a; margin-top: 8px; min-height: 18px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #eee; }
+  pre { background: #0f172a; color: #d1fae5; padding: 14px; border-radius: 8px; max-height: 320px; overflow: auto; font-size: 12px; }
+  .key-status { font-size: 12px; padding: 2px 8px; border-radius: 999px; }
+  .key-status.ok { background: #dcfce7; color: #166534; }
+  .key-status.missing { background: #fee2e2; color: #991b1b; }
+</style>
+</head>
+<body>
+<header>AutoInsight — Admin Panel</header>
+<main>
+  <div class="card">
+    <h2>Provider &amp; model</h2>
+    <div class="row"><label>Provider</label>
+      <select id="provider">
+        <option value="groq">groq</option>
+        <option value="gemini">gemini</option>
+        <option value="ollama_cloud">ollama_cloud</option>
+        <option value="ollama_local">ollama_local</option>
+      </select>
+    </div>
+    <div class="row"><label>Model (blank = provider default)</label><input id="model" placeholder="e.g. llama-3.3-70b-versatile"></div>
+    <div class="row"><label>API keys detected</label><span id="keyStatus"></span></div>
+  </div>
+
+  <div class="card">
+    <h2>Limits</h2>
+    <div class="row"><label>Max concurrent sessions</label><input id="maxSessions" type="number" min="1" max="50"></div>
+    <div class="row"><label>Session TTL (minutes)</label><input id="ttl" type="number" min="1" max="240"></div>
+    <div class="row"><label>Rate limit (prompts / minute / session)</label><input id="rateLimit" type="number" min="1" max="120"></div>
+    <div class="row"><label>Max upload size (MB)</label><input id="maxUpload" type="number" min="1" max="200"></div>
+  </div>
+
+  <div class="card">
+    <button id="saveBtn">Save configuration</button>
+    <div class="status" id="saveStatus"></div>
+  </div>
+
+  <div class="card">
+    <h2>Active sessions</h2>
+    <table id="sessionTable"><thead><tr><th>ID</th><th>Dataset</th><th>Expires in (s)</th><th>Prompts</th></tr></thead><tbody></tbody></table>
+  </div>
+
+  <div class="card">
+    <h2>Past session logs</h2>
+    <table id="logTable"><thead><tr><th>Session</th><th>Log file</th><th></th></tr></thead><tbody></tbody></table>
+    <pre id="logView" style="display:none;"></pre>
+  </div>
+</main>
+
+<script>
+async function load() {
+  const cfg = await (await fetch('/admin/api/config')).json();
+  document.getElementById('provider').value = cfg.provider;
+  document.getElementById('model').value = cfg.model || '';
+  document.getElementById('maxSessions').value = cfg.max_sessions;
+  document.getElementById('ttl').value = cfg.session_ttl_minutes;
+  document.getElementById('rateLimit').value = cfg.rate_limit_per_minute;
+  document.getElementById('maxUpload').value = cfg.max_upload_mb;
+  const keys = cfg.api_keys_present;
+  document.getElementById('keyStatus').innerHTML = Object.entries(keys)
+    .map(([k, v]) => `<span class="key-status ${v ? 'ok' : 'missing'}">${k}: ${v ? 'set' : 'missing'}</span>`).join(' ');
+
+  await loadSessions();
+}
+
+async function loadSessions() {
+  const data = await (await fetch('/admin/api/sessions')).json();
+  const sBody = document.querySelector('#sessionTable tbody');
+  sBody.innerHTML = data.active_sessions.map(s => `
+    <tr><td>${s.session_id.slice(0,8)}</td><td>${s.dataset_name || '—'}</td><td>${s.seconds_remaining}</td><td>${s.history_count}</td></tr>
+  `).join('') || '<tr><td colspan="4">No active sessions.</td></tr>';
+
+  const lBody = document.querySelector('#logTable tbody');
+  lBody.innerHTML = data.log_files.map(l => `
+    <tr><td>${l.session_id.slice(0,8)}</td><td>${l.log_file}</td>
+    <td><button onclick="viewLog('${l.session_id}','${l.log_file}')">View</button></td></tr>
+  `).join('') || '<tr><td colspan="3">No logs yet.</td></tr>';
+}
+
+async function viewLog(sessionId, logFile) {
+  const text = await (await fetch(`/admin/api/sessions/${sessionId}/logs/${logFile}`)).text();
+  const pre = document.getElementById('logView');
+  pre.style.display = 'block';
+  pre.textContent = text;
+}
+
+document.getElementById('saveBtn').addEventListener('click', async () => {
+  const body = {
+    provider: document.getElementById('provider').value,
+    model: document.getElementById('model').value,
+    max_sessions: parseInt(document.getElementById('maxSessions').value, 10),
+    session_ttl_minutes: parseInt(document.getElementById('ttl').value, 10),
+    rate_limit_per_minute: parseInt(document.getElementById('rateLimit').value, 10),
+    max_upload_mb: parseInt(document.getElementById('maxUpload').value, 10),
+  };
+  const res = await fetch('/admin/api/config', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const status = document.getElementById('saveStatus');
+  status.textContent = res.ok ? 'Saved.' : 'Failed to save.';
+  setTimeout(() => status.textContent = '', 2000);
+  load();
+});
+
+setInterval(loadSessions, 15000);
+load();
+</script>
+</body>
+</html>

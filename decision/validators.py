@@ -25,12 +25,16 @@ def validate_decision_columns(decision: DecisionReport, profile_report: dict) ->
 
     clean_actions: list[CleaningAction] = []
     for action in decision.cleaning_strategy:
+        if isinstance(action, dict):
+            action = CleaningAction.model_validate(action)
         action.columns = [c for c in action.columns if c in allowed]
         clean_actions.append(action)
     decision.cleaning_strategy = clean_actions
 
     analytics_actions: list[AnalyticsAction] = []
     for action in decision.analytics_strategy:
+        if isinstance(action, dict):
+            action = AnalyticsAction.model_validate(action)
         action.columns = [c for c in action.columns if c in allowed]
 
         if action.action in {"descriptive_summary", "distribution_analysis", "correlation_analysis",
@@ -58,6 +62,8 @@ def validate_decision_columns(decision: DecisionReport, profile_report: dict) ->
 
     viz_actions: list[VisualizationAction] = []
     for chart in decision.visualization_strategy:
+        if isinstance(chart, dict):
+            chart = VisualizationAction.model_validate(chart)
         chart.columns = [c for c in chart.columns if c in allowed]
 
         if chart.x and chart.x not in allowed:

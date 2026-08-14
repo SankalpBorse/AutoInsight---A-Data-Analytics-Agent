@@ -1,3 +1,5 @@
+import re
+from difflib import SequenceMatcher
 from typing import Any
 
 import numpy as np
@@ -7,8 +9,30 @@ from profiling.quality_score import calculate_quality_score
 from profiling.type_detector import detect_column_type
 
 
-def profile_dataframe(df: pd.DataFrame, user_prompt: str, deeper: bool = False) -> dict[str, Any]:
+def profile_dataframe(
+    df: pd.DataFrame,
+    user_prompt: str,
+    deeper: bool = False,
+    profiling_strategy: list[str] | None = None,
+    dataset_context: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     report: dict[str, Any] = {}
+    dataset_context = dataset_context or {}
+    profiling_strategy = profiling_strategy or [
+        "shape",
+        "types",
+        "missing_values",
+        "duplicates",
+        "cardinality",
+        "numeric_statistics",
+        "categorical_levels",
+        "datetime_coverage",
+        "outliers",
+        "relationships",
+        "prompt_relevance",
+        "aggregation_previews",
+    ]
+    report["profiling_strategy"] = profiling_strategy
 
     report["shape"] = {
         "rows": int(df.shape[0]),
@@ -91,13 +115,14 @@ def profile_dataframe(df: pd.DataFrame, user_prompt: str, deeper: bool = False) 
     }
     report["relationships"] = relationship_profile(df, columns)
     report["semantic_roles"] = semantic_roles(columns)
-    report["prompt_relevance"] = prompt_relevance(user_prompt, columns)
+    report["prompt_relevance"] = prompt_relevance(user_prompt, columns, dataset_context)
 
     report["deeper_profile"] = deeper_profile(df, columns)
 
     report["need_more_insight_signal"] = {"needs_deeper_profile": False, "recommended_extra_checks": []}
 
     report["quality"] = calculate_quality_score(report)
+    report["profiling_steps_completed"] = [step for step in profiling_strategy]
     return report
 
 
@@ -165,10 +190,15 @@ def semantic_roles(columns: list[dict[str, Any]]) -> dict[str, list[str]]:
     ]
     identifier_columns = [col["name"] for col in columns if col["type"] == "id_like"]
     datetime_columns = [col["name"] for col in columns if col["type"] == "datetime"]
-    numeric_candidates = [col["name"] for col in columns if col["type"] == "numeric" and col["name"] not in identifier_columns]
+    numeric_candidates = [
+        col["name"] for col in columns
+        if col["type"] == "numeric"
+        and col["name"] not in identifier_columns
+        and col.get("unique_count", 0) > 2
+    ]
     categorical_candidates = [
         col["name"] for col in columns
-        if col["type"] in {"categorical", "boolean"}
+        if col["type"] in {"categorical", "boolean"} or (col["type"] == "numeric" and col.get("unique_count", 0) <= 12)
         and col["name"] not in identifier_columns
         and col["unique_pct"] <= 60
     ]
@@ -192,8 +222,9 @@ def priority_rank(name: str, keywords: list[str]) -> tuple[int, str]:
     return len(keywords), lowered
 
 
-def prompt_relevance(user_prompt: str, columns: list[dict[str, Any]]) -> dict[str, Any]:
-    prompt_terms = set(user_prompt.lower().replace("_", " ").split())
+def prompt_relevance(user_prompt: str, columns: list[dict[str, Any]], dataset_context: dict[str, Any] | None = None) -> dict[str, Any]:
+    dataset_context = dataset_context or {}
+    prompt_terms = _expand_terms(_tokens(user_prompt))
     matches = []
     business_terms = {
         "sales": ["sales", "revenue", "amount", "profit", "price"],
@@ -201,13 +232,49 @@ def prompt_relevance(user_prompt: str, columns: list[dict[str, Any]]) -> dict[st
         "time": ["date", "month", "year", "time", "trend"],
         "region": ["region", "country", "state", "city"],
         "product": ["product", "category", "item", "sku"],
+        "automation": ["automation", "automated", "ai", "task", "process"],
+        "impact": ["impact", "affected", "effect", "driver", "influence"],
+        "industry": ["industry", "industries", "sector"],
     }
+    llm_relevant = [c for c in dataset_context.get("relevant_columns", [])]
     for col in columns:
-        readable = col["name"].replace("_", " ")
-        if any(term in readable for term in prompt_terms):
+        readable_terms = _tokens(col["name"])
+        samples = _tokens(" ".join(col.get("sample_values", [])))
+        score = len(prompt_terms & (readable_terms | samples))
+        if col["name"] in llm_relevant:
+            score += 3
+        if not score:
+            score = max(
+                SequenceMatcher(None, term, col_term).ratio()
+                for term in prompt_terms or {""}
+                for col_term in readable_terms or {""}
+            )
+        if score and score >= 0.72:
+            matches.append(col["name"])
+        elif isinstance(score, int) and score > 0:
             matches.append(col["name"])
     inferred_topics = [topic for topic, words in business_terms.items() if any(word in user_prompt.lower() for word in words)]
     return {"matched_columns": matches[:12], "inferred_topics": inferred_topics}
+
+
+def _tokens(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", str(text).lower().replace("_", " ")))
+
+
+def _expand_terms(terms: set[str]) -> set[str]:
+    groups = [
+        {"affected", "impact", "effect", "influence", "driver", "change", "risk"},
+        {"automation", "automated", "ai", "task", "tasks", "process"},
+        {"industry", "industries", "sector"},
+        {"sales", "revenue", "amount", "profit", "price"},
+        {"customer", "client", "user"},
+        {"date", "month", "year", "time", "trend"},
+    ]
+    expanded = set(terms)
+    for group in groups:
+        if terms & group:
+            expanded |= group
+    return expanded
 
 
 def deeper_profile(df: pd.DataFrame, columns: list[dict[str, Any]]) -> dict[str, Any]:

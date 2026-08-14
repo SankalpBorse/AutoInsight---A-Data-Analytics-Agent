@@ -1,14 +1,17 @@
 from datetime import datetime
+from typing import Any, Callable
+import json
 from pathlib import Path
 
 from config.settings import LOG_DIR
 
 
 class RunLogger:
-    def __init__(self) -> None:
+    def __init__(self, progress_callback: Callable[[dict[str, Any]], None] | None = None) -> None:
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y_%m_%d_%H%M%S")
         self.path = LOG_DIR / f"run_{stamp}.log"
+        self.progress_callback = progress_callback
 
     def section(self, title: str) -> None:
         self.write("")
@@ -22,6 +25,18 @@ class RunLogger:
         print(line)
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(line + "\n")
+
+    def progress(self, stage: str, status: str, message: str, **details: Any) -> None:
+        event = {
+            "timestamp": datetime.now().isoformat(timespec="seconds"),
+            "stage": stage,
+            "status": status,
+            "message": message,
+            "details": details,
+        }
+        self.write(f"[PROGRESS] {json.dumps(event, default=str, ensure_ascii=False)}")
+        if self.progress_callback:
+            self.progress_callback(event)
 
     def llm_request(self, caller: str, provider: str, model: str, prompt: str) -> None:
         """Log the full prompt being sent to the LLM."""

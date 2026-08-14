@@ -6,7 +6,7 @@ def run_cleaning_node(state: dict) -> dict:
     logger = state["logger"]
     logger.section("CLEANING")
     df = state["raw_dataframe"]
-    decision = state["decision_report"]
+    decision = state.get("decision_report") or {"cleaning_strategy": []}
 
     fixed_df, fixed_report = apply_fixed_cleaning(df)
     variable_df, variable_report = apply_variable_cleaning(fixed_df, decision.get("cleaning_strategy", []))

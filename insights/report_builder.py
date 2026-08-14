@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Any
+from html import escape
 
 from config.settings import REPORT_DIR
 from utils.json_utils import to_json_text
@@ -57,10 +58,67 @@ def build_fallback_insights(state: dict) -> dict[str, Any]:
     }
 
 
-def save_report(report: dict[str, Any]) -> Path:
-    REPORT_DIR.mkdir(parents=True, exist_ok=True)
-    path = REPORT_DIR / "latest_report.json"
+def save_report(report: dict[str, Any], report_dir: Path | None = None) -> Path:
+    report_dir = report_dir or REPORT_DIR
+    report_dir.mkdir(parents=True, exist_ok=True)
+    path = report_dir / "latest_report.json"
     path.write_text(to_json_text(report), encoding="utf-8")
+    return path
+
+
+def save_html_report(report: dict[str, Any], state: dict[str, Any], report_dir: Path | None = None) -> Path:
+    report_dir = report_dir or REPORT_DIR
+    report_dir.mkdir(parents=True, exist_ok=True)
+    path = report_dir / "latest_report.html"
+    charts = state.get("visualization_report", {}).get("charts", [])
+    sections = [
+        ("Executive Summary", report.get("executive_summary", [])),
+        ("Key Findings", report.get("key_findings", [])),
+        ("Data Quality Notes", report.get("data_quality_notes", [])),
+        ("Visualization Explanations", report.get("visualization_explanations", [])),
+        ("ML Findings", report.get("ml_findings", [])),
+        ("Limitations", report.get("limitations", [])),
+        ("Recommended Next Questions", report.get("recommended_next_questions", [])),
+    ]
+    chart_links = "\n".join(
+        f'<li><a href="{escape(chart.get("path", ""))}">{escape(chart.get("chart_type", "chart"))}</a></li>'
+        for chart in charts
+    ) or "<li>No charts generated.</li>"
+    section_html = "\n".join(
+        f"<section><h2>{escape(title)}</h2><ul>{''.join(f'<li>{escape(str(item))}</li>' for item in values or ['None'])}</ul></section>"
+        for title, values in sections
+    )
+    summary = state.get("dataset_context", {}).get("dataset_summary", [])
+    summary_html = "".join(f"<li>{escape(str(item))}</li>" for item in summary)
+    html = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoInsight Report</title>
+  <style>
+    body {{ font-family: Arial, sans-serif; margin: 0; background: #f7f7f8; color: #1f2933; }}
+    main {{ max-width: 980px; margin: 0 auto; padding: 32px 20px 48px; background: #fff; }}
+    h1 {{ font-size: 30px; margin: 0 0 8px; }}
+    h2 {{ font-size: 18px; margin: 28px 0 8px; border-bottom: 1px solid #dde2e8; padding-bottom: 6px; }}
+    ul {{ padding-left: 22px; line-height: 1.55; }}
+    .meta {{ color: #52606d; margin-bottom: 24px; }}
+    .prompt {{ background: #eef2f7; padding: 12px 14px; border-radius: 6px; }}
+    a {{ color: #1d4ed8; }}
+  </style>
+</head>
+<body>
+<main>
+  <h1>AutoInsight Report</h1>
+  <p class="meta">Rows: {escape(str(state.get("profile_report", {}).get("shape", {}).get("rows", "")))} | Columns: {escape(str(state.get("profile_report", {}).get("shape", {}).get("columns", "")))}</p>
+  <p class="prompt"><strong>Question:</strong> {escape(state.get("user_prompt", ""))}</p>
+  <section><h2>Dataset Summary</h2><ul>{summary_html or '<li>No dataset summary available.</li>'}</ul></section>
+  {section_html}
+  <section><h2>Interactive Charts</h2><ul>{chart_links}</ul></section>
+</main>
+</body>
+</html>"""
+    path.write_text(html, encoding="utf-8")
     return path
 
 

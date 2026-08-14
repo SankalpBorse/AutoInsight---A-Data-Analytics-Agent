@@ -41,10 +41,11 @@ def compact_profile_for_llm(profile: dict[str, Any], strip_deeper: bool = False)
     return compact
 
 
-def compact_analytics_for_llm(analytics: dict[str, Any]) -> dict[str, Any]:
+def compact_analytics_for_llm(analytics: dict[str, Any], top_n: int = 10) -> dict[str, Any]:
     fixed = analytics.get("fixed", {})
     variable = analytics.get("variable", {})
     ml = analytics.get("ml", {})
+    top_n = max(1, min(int(top_n or 10), 50))
 
     compact: dict[str, Any] = {
         "dataset_summary": fixed.get("dataset_summary", {}),
@@ -58,10 +59,10 @@ def compact_analytics_for_llm(analytics: dict[str, Any]) -> dict[str, Any]:
         if stat in {"count", "mean", "std", "min", "max", "50%"}
     }
 
-    # Category entry counts — top 5 values, max 6 dims (for frequency context)
+    # Category entry counts - top values, max 6 dims (for frequency context)
     cat_summary = fixed.get("categorical_summary", {})
     compact["categorical_entry_counts"] = {
-        col: dict(list(vals.items())[:5])
+        col: dict(list(vals.items())[:top_n])
         for col, vals in list(cat_summary.items())[:6]
     }
 
@@ -70,7 +71,7 @@ def compact_analytics_for_llm(analytics: dict[str, Any]) -> dict[str, Any]:
     compact["categorical_aggregates"] = {
         key: {
             "_note": "count=rows, sum=total of metric, mean=average of metric",
-            "top_3": rows[:3],
+            f"top_{top_n}": rows[:top_n],
         }
         for key, rows in cat_agg.items()
     }
@@ -98,7 +99,7 @@ def compact_analytics_for_llm(analytics: dict[str, Any]) -> dict[str, Any]:
                 "trough_value": round(min(values), 4) if values else None,
             }
         elif "_by_" in name and isinstance(data, list) and data:
-            variable_compact[name] = {"top_5": data[:5]}
+            variable_compact[name] = {f"top_{top_n}": data[:top_n]}
         else:
             variable_compact[name] = data
 

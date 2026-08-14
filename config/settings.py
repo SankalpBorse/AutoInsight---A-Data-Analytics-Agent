@@ -10,6 +10,7 @@ SUPPORTED_EXTENSIONS = {".csv", ".xlsx", ".xls", ".json"}
 LOG_DIR = BASE_DIR / "logs"
 CHART_DIR = BASE_DIR / "outputs" / "charts"
 REPORT_DIR = BASE_DIR / "outputs" / "reports"
+CACHE_DIR = BASE_DIR / "outputs" / "cache"
 
 DEFAULT_PROVIDER = "groq"
 
@@ -20,3 +21,5 @@ DEFAULT_OLLAMA_CLOUD_MODEL = "gpt-oss:120b"
 DEFAULT_OLLAMA_LOCAL_MODEL = ""
 
 MAX_PROFILE_COLUMNS_FOR_LLM = 40
+DATA_HEAD_ROWS_FOR_LLM = 10
+DEFAULT_TOP_N = 10

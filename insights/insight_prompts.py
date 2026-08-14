@@ -10,6 +10,12 @@ __USER_PROMPT__
 Dataset profile (compact):
 __PROFILE_REPORT__
 
+Dataset summary:
+__DATASET_SUMMARY__
+
+Prepared data head:
+__DATA_HEAD__
+
 Cleaning summary:
 __CLEANING_REPORT__
 
@@ -72,8 +78,9 @@ def build_insight_prompt(state: dict) -> str:
     from profiling.summary_builder import compact_analytics_for_llm, compact_profile_for_llm
     from utils.json_utils import to_json_text
 
+    top_n = state.get("dataset_context", {}).get("top_n", 10)
     compact_profile = compact_profile_for_llm(state["profile_report"], strip_deeper=True)
-    compact_analytics = compact_analytics_for_llm(state.get("analytics_report", {}))
+    compact_analytics = compact_analytics_for_llm(state.get("analytics_report", {}), top_n=top_n)
 
     cleaning = state.get("cleaning_report", {})
     compact_cleaning = {
@@ -99,7 +106,22 @@ def build_insight_prompt(state: dict) -> str:
         INSIGHT_PROMPT
         .replace("__USER_PROMPT__", state["user_prompt"])
         .replace("__PROFILE_REPORT__", to_json_text(compact_profile))
+        .replace("__DATASET_SUMMARY__", to_json_text(state.get("dataset_context", {}).get("dataset_summary", [])))
+        .replace("__DATA_HEAD__", to_json_text(_data_head_for_prompt(state)))
         .replace("__CLEANING_REPORT__", to_json_text(compact_cleaning))
         .replace("__ANALYTICS_REPORT__", to_json_text(compact_analytics))
         .replace("__VISUALIZATION_REPORT__", to_json_text(compact_viz))
     )
+
+
+def _data_head_for_prompt(state: dict) -> list[dict]:
+    df = state.get("analysis_dataframe")
+    if df is None:
+        df = state.get("cleaned_dataframe")
+    if df is None:
+        return []
+    preview = df.head(10).copy()
+    for column in preview.columns:
+        if str(preview[column].dtype).startswith("datetime"):
+            preview[column] = preview[column].astype(str)
+    return preview.where(preview.notna(), None).to_dict(orient="records")

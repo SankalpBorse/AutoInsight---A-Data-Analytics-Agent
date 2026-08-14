@@ -1,5 +1,5 @@
 from insights.insight_prompts import build_insight_prompt
-from insights.report_builder import build_fallback_insights, save_report
+from insights.report_builder import build_fallback_insights, save_html_report, save_report
 from insights.insight_schema import InsightReport
 from llm.provider import call_llm
 from utils.json_utils import extract_json_object
@@ -8,6 +8,7 @@ from utils.json_utils import extract_json_object
 def run_insight_node(state: dict) -> dict:
     logger = state["logger"]
     logger.section("INSIGHTS")
+    logger.progress("insights", "started", "Generating business insight report.")
 
     try:
         prompt = build_insight_prompt(state)
@@ -26,11 +27,16 @@ def run_insight_node(state: dict) -> dict:
         report = build_fallback_insights(state)
         used_fallback = True
 
-    path = save_report(report)
+    report_dir = state.get("report_dir")
+    path = save_report(report, report_dir)
+    html_path = save_html_report(report, state, report_dir)
     print_report(logger, report)
     logger.write(f"Report saved to: {path}")
+    logger.write(f"HTML report saved to: {html_path}")
+    logger.progress("insights", "completed", "Reports generated.", json_report=str(path), html_report=str(html_path))
     return {
         "insight_report": report,
+        "html_report_path": str(html_path),
         "status": "completed",
         "current_stage": "insights",
         "llm_fallback_used": bool(state.get("llm_fallback_used", False) or used_fallback),

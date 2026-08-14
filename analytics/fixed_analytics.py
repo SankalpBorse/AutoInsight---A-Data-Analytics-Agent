@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 import numpy as np
@@ -70,8 +71,29 @@ def run_fixed_analytics(df: pd.DataFrame, profile: dict[str, Any], user_prompt: 
 
 
 def prompt_focused_columns(prompt: str, columns: list[str]) -> list[str]:
-    terms = set(prompt.lower().replace("_", " ").split())
-    return [c for c in columns if any(t in c.lower().replace("_", " ") for t in terms)][:10]
+    terms = expand_terms(set(re.findall(r"[a-z0-9]+", prompt.lower())))
+    focused = []
+    for column in columns:
+        col_terms = set(re.findall(r"[a-z0-9]+", column.lower().replace("_", " ")))
+        if terms & col_terms:
+            focused.append(column)
+    return focused[:10]
+
+
+def expand_terms(terms: set[str]) -> set[str]:
+    groups = [
+        {"affected", "impact", "effect", "influence", "driver", "change", "risk"},
+        {"automation", "automated", "ai", "task", "tasks", "process"},
+        {"industry", "industries", "sector"},
+        {"sales", "revenue", "amount", "profit", "price"},
+        {"customer", "client", "user"},
+        {"date", "month", "year", "time", "trend"},
+    ]
+    expanded = set(terms)
+    for group in groups:
+        if terms & group:
+            expanded |= group
+    return expanded
 
 
 def safe_float(value: Any) -> float | None:

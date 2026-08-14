@@ -1,23 +1,21 @@
-# Data
-numpy>=2.3.1
-pandas>=2.3.1
-scipy>=1.16.0
-scikit-learn>=1.7.1
-openpyxl>=3.1.5
-xlrd>=2.0.1
-plotly>=6.2.0
+# Core pipeline
+pandas>=2.2
+numpy>=1.26
+openpyxl>=3.1
+langgraph>=0.2
+pydantic>=2.7
+scikit-learn>=1.4
+plotly>=5.22
 
-# Validation
-pydantic>=2.11.7
+# LLM providers
+groq>=0.11
+google-genai>=0.3
+ollama>=0.3
 
-# Environment
-python-dotenv>=1.1.1
-
-# LLM SDKs
-groq>=0.31.0
-google-genai>=1.27.0
-ollama>=0.6.0
-
+# Web backend
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
 # LangChain
 langchain>=1.0.0
 langgraph>=1.0.1

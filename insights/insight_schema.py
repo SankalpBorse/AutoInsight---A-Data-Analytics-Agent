@@ -2,7 +2,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class InsightReport(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="ignore")
 
     executive_summary: list[str] = Field(default_factory=list)
     key_findings: list[str] = Field(default_factory=list)

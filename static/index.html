@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoInsight</title>
+<style>
+  :root {
+    --ink: #1f2933;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --accent: #2563eb;
+    --accent-soft: #eef2ff;
+    --bg: #ffffff;
+    --panel: #fafafa;
+    --danger: #dc2626;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 22px;
+    border-bottom: 1px solid var(--border);
+  }
+  header .brand { font-weight: 600; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  header .brand .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  header .controls { display: flex; align-items: center; gap: 14px; font-size: 13px; color: var(--muted); }
+  #timer { font-variant-numeric: tabular-nums; }
+  #timer.low { color: var(--danger); font-weight: 600; }
+  button {
+    font-family: inherit;
+    cursor: pointer;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: white;
+    padding: 7px 14px;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  button:hover { background: #f3f4f6; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: white; }
+  button.primary:hover { background: #1d4ed8; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  main {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px 16px 130px;
+  }
+  .thread { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .msg { display: flex; gap: 10px; }
+  .msg.user { flex-direction: row-reverse; }
+  .bubble {
+    max-width: 82%;
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    line-height: 1.5;
+    font-size: 14.5px;
+  }
+  .msg.user .bubble { background: var(--accent); color: white; border-bottom-right-radius: 4px; }
+  .msg.assistant .bubble { background: var(--panel); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+  .progress-list { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+  .progress-item { display: flex; gap: 8px; align-items: baseline; }
+  .progress-item .stage { font-weight: 600; color: var(--ink); min-width: 150px; }
+  .progress-item.completed .stage::before { content: "✓ "; color: #16a34a; }
+  .progress-item.started .stage::before { content: "… "; color: var(--accent); }
+  .report h4 { margin: 14px 0 6px; font-size: 13.5px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+  .report h4:first-child { margin-top: 0; }
+  .report ul { margin: 0; padding-left: 20px; }
+  .report li { margin-bottom: 4px; }
+  .fallback-badge {
+    display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    background: #fef3c7; color: #92400e; margin-bottom: 8px;
+  }
+  .charts { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 10px; }
+  .chart-frame-wrap { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .chart-frame-wrap iframe { width: 100%; height: 380px; border: 0; display: block; }
+  .upload-card {
+    max-width: 780px; margin: 40px auto; text-align: center; padding: 40px 24px;
+    border: 1.5px dashed var(--border); border-radius: 16px; background: var(--panel);
+  }
+  .upload-card h2 { margin: 0 0 6px; font-size: 19px; }
+  .upload-card p { color: var(--muted); font-size: 13.5px; margin: 0 0 20px; }
+  .upload-card input[type=file] { display: none; }
+  .dataset-chip {
+    display: inline-flex; align-items: center; gap: 8px; font-size: 13px;
+    border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; background: var(--panel);
+  }
+  footer {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: linear-gradient(to top, white 60%, rgba(255,255,255,0));
+    padding: 20px 16px 22px;
+  }
+  .composer {
+    max-width: 780px; margin: 0 auto; display: flex; gap: 8px;
+    border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 8px 8px 16px;
+    background: white; box-shadow: 0 2px 10px rgba(0,0,0,.05);
+  }
+  .composer textarea {
+    flex: 1; border: none; outline: none; resize: none; font-family: inherit; font-size: 14.5px;
+    padding: 8px 0; max-height: 140px;
+  }
+  .error-text { color: var(--danger); font-size: 12.5px; margin-top: 6px; }
+  .hint { text-align: center; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .empty-state { text-align: center; color: var(--muted); margin-top: 80px; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand"><span class="dot"></span> AutoInsight</div>
+  <div class="controls">
+    <span id="datasetLabel"></span>
+    <span id="timer"></span>
+    <button id="resetBtn">Reset session</button>
+  </div>
+</header>
+
+<main id="main">
+  <div class="thread" id="thread">
+    <div class="upload-card" id="uploadCard">
+      <h2>Upload a dataset to begin</h2>
+      <p>CSV, Excel (.xlsx/.xls), or JSON — up to <span id="maxMb">25</span> MB</p>
+      <button class="primary" id="pickFileBtn">Choose file</button>
+      <input type="file" id="fileInput" accept=".csv,.xlsx,.xls,.json">
+      <div class="error-text" id="uploadError"></div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="composer">
+    <textarea id="promptInput" placeholder="Ask a question about your dataset…" rows="1" disabled></textarea>
+    <button class="primary" id="sendBtn" disabled>Send</button>
+  </div>
+  <div class="error-text" id="promptError" style="max-width:780px;margin:6px auto 0;"></div>
+  <div class="hint">Session data is cleared automatically after inactivity, or any time you hit Reset.</div>
+</footer>
+
+<script>
+const state = { sessionId: null, datasetName: null, columns: [], expiresAt: null, busy: false, maxMb: 25 };
+
+const els = {
+  thread: document.getElementById('thread'),
+  uploadCard: document.getElementById('uploadCard'),
+  fileInput: document.getElementById('fileInput'),
+  pickFileBtn: document.getElementById('pickFileBtn'),
+  uploadError: document.getElementById('uploadError'),
+  promptInput: document.getElementById('promptInput'),
+  promptError: document.getElementById('promptError'),
+  sendBtn: document.getElementById('sendBtn'),
+  resetBtn: document.getElementById('resetBtn'),
+  timer: document.getElementById('timer'),
+  datasetLabel: document.getElementById('datasetLabel'),
+  main: document.getElementById('main'),
+  maxMb: document.getElementById('maxMb'),
+};
+
+async function init() {
+  try {
+    const cfg = await (await fetch('/api/config/public')).json();
+    state.maxMb = cfg.max_upload_mb;
+    els.maxMb.textContent = cfg.max_upload_mb;
+  } catch (e) {}
+  await newSession();
+}
+
+async function newSession() {
+  const res = await fetch('/api/session', { method: 'POST' });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    showEmptyState(body.detail || 'Could not start a session. Please try again shortly.');
+    return;
+  }
+  const data = await res.json();
+  state.sessionId = data.session_id;
+  state.expiresAt = data.expires_at;
+  startTimer();
+}
+
+function showEmptyState(message) {
+  els.thread.innerHTML = `<div class="empty-state">${escapeHtml(message)}</div>`;
+}
+
+function startTimer() {
+  clearInterval(window.__timerHandle);
+  window.__timerHandle = setInterval(() => {
+    if (!state.expiresAt) return;
+    const remaining = Math.max(0, Math.floor(state.expiresAt - Date.now() / 1000));
+    const m = Math.floor(remaining / 60), s = remaining % 60;
+    els.timer.textContent = `Session expires in ${m}:${String(s).padStart(2, '0')}`;
+    els.timer.classList.toggle('low', remaining < 60);
+    if (remaining <= 0) {
+      els.timer.textContent = 'Session expired';
+      resetAll(true);
+    }
+  }, 1000);
+}
+
+// ---------------- Upload ----------------
+
+els.pickFileBtn.addEventListener('click', () => els.fileInput.click());
+els.fileInput.addEventListener('change', () => {
+  const file = els.fileInput.files[0];
+  if (file) validateAndUpload(file);
+});
+
+function validateAndUpload(file) {
+  els.uploadError.textContent = '';
+  const okExt = /\.(csv|xlsx|xls|json)$/i.test(file.name);
+  if (!okExt) {
+    els.uploadError.textContent = 'Unsupported file type. Please upload a .csv, .xlsx, .xls, or .json file.';
+    return;
+  }
+  if (file.size > state.maxMb * 1024 * 1024) {
+    els.uploadError.textContent = `File is larger than the ${state.maxMb} MB limit.`;
+    return;
+  }
+  if (file.size === 0) {
+    els.uploadError.textContent = 'File appears to be empty.';
+    return;
+  }
+  uploadFile(file);
+}
+
+async function uploadFile(file) {
+  els.pickFileBtn.disabled = true;
+  els.pickFileBtn.textContent = 'Uploading…';
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const res = await fetch(`/api/session/${state.sessionId}/upload`, { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Upload failed.');
+    state.datasetName = data.dataset_name;
+    state.columns = data.columns;
+    els.datasetLabel.textContent = `${data.dataset_name} · ${data.rows} rows · ${data.columns.length} cols`;
+    els.thread.innerHTML = '';
+    addAssistantNote(`Dataset loaded: **${data.dataset_name}** — ${data.rows} rows, ${data.columns.length} columns.\nColumns: ${data.columns.join(', ')}\n\nAsk a question about it below.`);
+    els.promptInput.disabled = false;
+    els.sendBtn.disabled = false;
+    els.promptInput.focus();
+  } catch (e) {
+    els.uploadError.textContent = e.message;
+  } finally {
+    els.pickFileBtn.disabled = false;
+    els.pickFileBtn.textContent = 'Choose file';
+  }
+}
+
+// ---------------- Prompt validation + send ----------------
+
+els.promptInput.addEventListener('input', () => {
+  els.promptInput.style.height = 'auto';
+  els.promptInput.style.height = Math.min(140, els.promptInput.scrollHeight) + 'px';
+});
+els.promptInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendPrompt(); }
+});
+els.sendBtn.addEventListener('click', sendPrompt);
+
+function validatePrompt(text) {
+  if (!text.trim()) return 'Please enter a question.';
+  if (text.trim().length < 4) return 'Question is too short.';
+  if (text.length > 500) return 'Question is too long (500 character limit).';
+  return null;
+}
+
+async function sendPrompt() {
+  const text = els.promptInput.value;
+  const err = validatePrompt(text);
+  els.promptError.textContent = '';
+  if (err) { els.promptError.textContent = err; return; }
+  if (state.busy) return;
+
+  addUserMessage(text.trim());
+  els.promptInput.value = '';
+  els.promptInput.style.height = 'auto';
+  setBusy(true);
+
+  const assistantEl = addAssistantProgress();
+
+  try {
+    const res = await fetch(`/api/session/${state.sessionId}/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: text.trim() }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.detail || 'Request failed.');
+    }
+    await streamEvents(res, assistantEl);
+  } catch (e) {
+    renderError(assistantEl, e.message);
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function streamEvents(res, assistantEl) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split('\n\n');
+    buffer = parts.pop();
+    for (const part of parts) {
+      const line = part.trim();
+      if (!line.startsWith('data:')) continue;
+      const payload = JSON.parse(line.slice(5).trim());
+      handleEvent(payload, assistantEl);
+    }
+  }
+}
+
+function handleEvent(event, assistantEl) {
+  if (event.type === 'progress') {
+    appendProgress(assistantEl, event);
+  } else if (event.type === 'result') {
+    renderResult(assistantEl, event.state);
+  } else if (event.type === 'error') {
+    renderError(assistantEl, event.message);
+  }
+}
+
+// ---------------- Rendering ----------------
+
+function addUserMessage(text) {
+  const div = document.createElement('div');
+  div.className = 'msg user';
+  div.innerHTML = `<div class="bubble">${escapeHtml(text)}</div>`;
+  els.thread.appendChild(div);
+  scrollDown();
+}
+
+function addAssistantNote(markdownish) {
+  const div = document.createElement('div');
+  div.className = 'msg assistant';
+  div.innerHTML = `<div class="bubble">${escapeHtml(markdownish).replace(/\n/g, '<br>')}</div>`;
+  els.thread.appendChild(div);
+  scrollDown();
+}
+
+function addAssistantProgress() {
+  const div = document.createElement('div');
+  div.className = 'msg assistant';
+  div.innerHTML = `<div class="bubble"><div class="progress-list"></div></div>`;
+  els.thread.appendChild(div);
+  scrollDown();
+  return div;
+}
+
+function appendProgress(assistantEl, event) {
+  const list = assistantEl.querySelector('.progress-list');
+  const label = (event.message || event.stage || '').trim();
+  const id = `p-${event.stage}`;
+  let item = list.querySelector(`[data-id="${id}"]`);
+  if (!item) {
+    item = document.createElement('div');
+    item.className = 'progress-item';
+    item.dataset.id = id;
+    item.innerHTML = `<span class="stage">${escapeHtml(prettyStage(event.stage))}</span><span class="msg-text"></span>`;
+    list.appendChild(item);
+  }
+  item.className = `progress-item ${event.status}`;
+  item.querySelector('.msg-text').textContent = label;
+  scrollDown();
+}
+
+function prettyStage(stage) {
+  return (stage || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function renderResult(assistantEl, resultState) {
+  const bubble = assistantEl.querySelector('.bubble');
+  const report = resultState.insight_report || {};
+  const charts = resultState.charts || [];
+  const fallback = resultState.llm_fallback_used;
+
+  const section = (title, items) => {
+    if (!items || !items.length) return '';
+    return `<h4>${title}</h4><ul>${items.map(i => `<li>${escapeHtml(String(i))}</li>`).join('')}</ul>`;
+  };
+
+  let html = '<div class="report">';
+  if (fallback) html += '<div class="fallback-badge">Deterministic fallback used for one or more steps</div>';
+  html += section('Executive Summary', report.executive_summary);
+  html += section('Key Findings', report.key_findings);
+  html += section('Data Quality Notes', report.data_quality_notes);
+  html += section('ML Findings', report.ml_findings);
+  html += section('Limitations', report.limitations);
+  html += section('Recommended Next Questions', report.recommended_next_questions);
+  html += '</div>';
+
+  if (charts.length) {
+    html += '<div class="charts">';
+    for (const chart of charts) {
+      const src = `/api/session/${state.sessionId}/charts/${encodeURIComponent(chart.filename)}`;
+      html += `<div class="chart-frame-wrap"><iframe src="${src}" loading="lazy"></iframe></div>`;
+    }
+    html += '</div>';
+  }
+
+  bubble.innerHTML = html;
+  scrollDown();
+}
+
+function renderError(assistantEl, message) {
+  const bubble = assistantEl.querySelector('.bubble');
+  bubble.innerHTML += `<div class="error-text">${escapeHtml(message)}</div>`;
+  scrollDown();
+}
+
+function setBusy(value) {
+  state.busy = value;
+  els.sendBtn.disabled = value;
+  els.promptInput.disabled = value;
+}
+
+function scrollDown() {
+  els.main.scrollTop = els.main.scrollHeight;
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ---------------- Reset ----------------
+
+els.resetBtn.addEventListener('click', () => resetAll(false));
+
+async function resetAll(silent) {
+  if (state.sessionId) {
+    try { await fetch(`/api/session/${state.sessionId}/reset`, { method: 'POST' }); } catch (e) {}
+  }
+  state.datasetName = null;
+  state.columns = [];
+  els.datasetLabel.textContent = '';
+  els.promptInput.disabled = true;
+  els.sendBtn.disabled = true;
+  els.fileInput.value = '';
+  els.thread.innerHTML = `
+    <div class="upload-card" id="uploadCard">
+      <h2>Upload a dataset to begin</h2>
+      <p>CSV, Excel (.xlsx/.xls), or JSON — up to <span id="maxMb">${state.maxMb}</span> MB</p>
+      <button class="primary" id="pickFileBtn2">Choose file</button>
+      <div class="error-text" id="uploadError"></div>
+    </div>`;
+  document.getElementById('pickFileBtn2').addEventListener('click', () => els.fileInput.click());
+  els.uploadError = document.getElementById('uploadError');
+  if (!silent) {
+    await newSession();
+  } else {
+    await newSession();
+  }
+}
+
+init();
+</script>
+</body>
+</html>
