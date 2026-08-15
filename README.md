@@ -1,6 +1,4 @@
-# AutoInsight
-
-**Live Demo:** [https://autoinsight-a-data-analytics-agent.onrender.com](https://autoinsight-a-data-analytics-agent.onrender.com)
+# **Live Demo:** [https://autoinsight-a-data-analytics-agent.onrender.com](https://autoinsight-a-data-analytics-agent.onrender.com)
 
 > ⏳ **This is hosted on Render's free tier, so the instance spins down after periods of inactivity.** The first request after idle time can take **30–60 seconds** to wake the container back up — this is normal, not a bug. Once it's awake, it responds normally for the rest of your session.
 
@@ -14,13 +12,19 @@
 
 ---
 
-![Web Interface](docs/Web0.png)
-![Chat Box](docs/Web1.png)
-![Dataset Processing](docs/Web2.png)
-![Analytics](docs/Web3.png)
-![Visualization](docs/Web4.png)
+![Web Interface](./docs/Web0.PNG)
+
+![Chat Box](./docs/Web1.PNG)
+
+![Dataset Processing](./docs/Web2.PNG)
+
+![Analytics](./docs/Web3.PNG)
+
+![Visualization](./docs/Web4.PNG)
 
 ---
+
+# AutoInsight
 
 **AutoInsight** is an autonomous data analysis pipeline that accepts a raw dataset and an analytics question or prompt, then runs a full analysis — dataset understanding, cleaning, profiling, analytics, visualization, and insight generation — without any manual configuration. It uses an LLM as a decision-maker at four distinct stages to choose the right preparation strategy, analysis goal, chart strategy, and narrative for the specific dataset and question it's given.
 
